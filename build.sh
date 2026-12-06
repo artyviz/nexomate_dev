@@ -13,7 +13,7 @@ if command -v node >/dev/null 2>&1; then
     echo "Node.js detected: $(node -v)"
 else
     echo "Node.js not in PATH. Bootstrapping standalone Node.js..."
-    NODE_VER="v20.18.0"
+    NODE_VER="v22.14.0"
     NODE_DIR="$HOME/.node"
     mkdir -p "$NODE_DIR"
     curl -fsSL "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-linux-x64.tar.gz" -o /tmp/node.tar.gz

@@ -10,7 +10,7 @@ from datetime import datetime
 from database.database import SessionLocal
 from database.models import Lead
 from config import GROQ_MODEL
-from dashboard.service_manager import ensure_all_services_running
+from dashboard.service_manager import ensure_all_services_running, get_bridge_diagnostics
 BUSINESS_NAME = "Nexomate"
 
 
@@ -70,7 +70,8 @@ def whatsapp_page():
     total_leads = stats.get("leads", 0) if stats else 0
     hot_leads = stats.get("hot", 0) if stats else 0
     booked_leads = stats.get("booked", 0) if stats else 0
-    avg_latency = stats.get("avg_response_s", "—") if stats else "—"
+    avg_latency_raw = stats.get("avg_response_s") if stats else None
+    avg_latency_display = f"{avg_latency_raw}s" if avg_latency_raw is not None else "—"
 
     with tcol1:
         st.markdown(f"""
@@ -113,7 +114,7 @@ def whatsapp_page():
             <div class="metric-label">DEMOS BOOKED</div>
             <div class="metric-value font-mono" style="color: #22D3EE; font-size: 1.4rem;">{booked_leads}</div>
             <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; color: #888888; margin-top: 4px;">
-                AVG LATENCY: {avg_latency}s
+                AVG LATENCY: {avg_latency_display}
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -167,13 +168,22 @@ def whatsapp_page():
                         """, unsafe_allow_html=True)
                     else:
                         refresh_count = st.session_state.get("qr_refresh_count", 0)
-                        if refresh_count < 6:
+                        if bridge is None:
+                            diag = get_bridge_diagnostics()
+                            err_detail = diag.get("last_error") or "WhatsApp bridge process is offline on port 8001."
+                            st.error(f"WhatsApp bridge offline: {err_detail}")
+                        elif refresh_count < 10:
                             st.session_state["qr_refresh_count"] = refresh_count + 1
-                            st.info(f"⚡ Establishing WhatsApp Web socket... Polling for live QR ({refresh_count + 1}/6)...")
+                            b_state = bridge.get("state", "connecting")
+                            st.info(f"⚡ Establishing WhatsApp Web socket ({b_state})... Polling for live QR ({refresh_count + 1}/10)...")
                             time.sleep(1.5)
                             st.rerun()
                         else:
-                            st.warning("WhatsApp bridge is standing by. Click 'Refresh QR' below to stream the code.")
+                            b_err = bridge.get("error")
+                            if b_err:
+                                st.warning(f"WhatsApp bridge waiting ({b_err}). Click 'New Code' or 'Refresh QR' to retry.")
+                            else:
+                                st.warning("WhatsApp bridge is standing by. Click 'Refresh QR' below to stream the code.")
 
                     qbtn_col1, qbtn_col2 = st.columns(2)
                     with qbtn_col1:
@@ -221,17 +231,21 @@ def whatsapp_page():
                     btn_gen_pair = st.button("⚡ Get 8-Digit Code", key="btn_gen_pair_code", use_container_width=True)
 
                 if btn_gen_pair and phone_val:
-                    with st.spinner("Requesting pairing code from WhatsApp servers..."):
-                        try:
-                            clean = phone_val.replace("+", "").replace(" ", "").replace("-", "")
-                            res = requests.post(f"{BRIDGE_BASE}/pairing-code", json={"phone": clean}, timeout=12)
-                            data = res.json()
-                            if res.status_code == 200 and data.get("code"):
-                                st.session_state["active_pair_code"] = data.get("code")
-                            else:
-                                st.error(data.get("error", "Failed to retrieve pairing code from bridge."))
-                        except Exception as e:
-                            st.error(f"Bridge communication error: {e}")
+                    if bridge is None:
+                        diag = get_bridge_diagnostics()
+                        st.error(f"WhatsApp bridge is offline: {diag.get('last_error') or 'Port 8001 unavailable'}")
+                    else:
+                        with st.spinner("Requesting pairing code from WhatsApp servers..."):
+                            try:
+                                clean = re.sub(r"\D", "", str(phone_val))
+                                res = requests.post(f"{BRIDGE_BASE}/pairing-code", json={"phone": clean}, timeout=25)
+                                data = res.json()
+                                if res.status_code == 200 and data.get("code"):
+                                    st.session_state["active_pair_code"] = data.get("code")
+                                else:
+                                    st.error(data.get("error", "Failed to retrieve pairing code from bridge."))
+                            except Exception as e:
+                                st.error(f"Bridge communication error: {e}")
 
                 if st.session_state.get("active_pair_code"):
                     pcode = st.session_state["active_pair_code"]
