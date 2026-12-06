@@ -2,6 +2,7 @@
 """WhatsApp Autonomous AI Lead Generation — Noir Press Edition."""
 
 import base64
+import re
 import time
 import requests
 import streamlit as st
@@ -419,43 +420,35 @@ I was in a quick meeting, but I'm here right now on WhatsApp! How can I help you
 
             st.markdown(f"""
             <div class="noir-card" style="padding: 1.25rem; margin-bottom: 1rem;">
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #262626; padding-bottom: 0.6rem; margin-bottom: 0.8rem;">
-                    <div>
-                        <div style="font-family: 'Playfair Display', serif; font-size: 1.25rem; font-weight: 700; color: #F3F3EF;">
-                            {sl_name}
-                        </div>
-                        <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #888888;">
-                            {sl_company} · {sl_phone}
-                        </div>
-                    </div>
-                    <span class="{priority_badge}">{sl_priority}</span>
+              <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #262626; padding-bottom: 0.6rem; margin-bottom: 0.8rem;">
+                <div>
+                  <div style="font-family: 'Playfair Display', serif; font-size: 1.25rem; font-weight: 700; color: #F3F3EF;">{sl_name}</div>
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #888888;">{sl_company} · {sl_phone}</div>
                 </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">
-                    <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
-                        <span style="color: #666; display: block; font-size: 0.65rem;">STAGE</span>
-                        <b style="color: #F3F3EF;">{sl_stage}</b>
-                    </div>
-                    <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
-                        <span style="color: #666; display: block; font-size: 0.65rem;">FIT SCORE</span>
-                        <b style="color: #22D3EE;">{sl_score} / 100</b>
-                    </div>
-                    <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
-                        <span style="color: #666; display: block; font-size: 0.65rem;">WORK EMAIL</span>
-                        <b style="color: #F3F3EF; word-break: break-all;">{sl_email}</b>
-                    </div>
-                    <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
-                        <span style="color: #666; display: block; font-size: 0.65rem;">DEMO SLOT</span>
-                        <b style="color: #34D399;">{sl_slot}</b>
-                    </div>
+                <span class="{priority_badge}">{sl_priority}</span>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">
+                <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
+                  <span style="color: #666; display: block; font-size: 0.65rem;">STAGE</span>
+                  <b style="color: #F3F3EF;">{sl_stage}</b>
                 </div>
-
-                <div style="margin-top: 10px; padding: 6px 10px; background: #0A0A0A; border: 1px solid #222; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">
-                    <span style="color: #666; display: block; font-size: 0.65rem;">EMOTIONAL SENTIMENT</span>
-                    <span style="color: {'#34D399' if sl_sentiment == 'POSITIVE' else ('#FF3333' if sl_sentiment == 'FRUSTRATED' else '#F3F3EF')}">
-                        {sl_sentiment}
-                    </span>
+                <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
+                  <span style="color: #666; display: block; font-size: 0.65rem;">FIT SCORE</span>
+                  <b style="color: #22D3EE;">{sl_score} / 100</b>
                 </div>
+                <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
+                  <span style="color: #666; display: block; font-size: 0.65rem;">WORK EMAIL</span>
+                  <b style="color: #F3F3EF; word-break: break-all;">{sl_email}</b>
+                </div>
+                <div style="background: #0A0A0A; padding: 6px 10px; border: 1px solid #222;">
+                  <span style="color: #666; display: block; font-size: 0.65rem;">DEMO SLOT</span>
+                  <b style="color: #34D399;">{sl_slot}</b>
+                </div>
+              </div>
+              <div style="margin-top: 10px; padding: 6px 10px; background: #0A0A0A; border: 1px solid #222; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;">
+                <span style="color: #666; display: block; font-size: 0.65rem;">EMOTIONAL SENTIMENT</span>
+                <span style="color: {'#34D399' if sl_sentiment == 'POSITIVE' else ('#FF3333' if sl_sentiment == 'FRUSTRATED' else '#F3F3EF')}">{sl_sentiment}</span>
+              </div>
             </div>
             """, unsafe_allow_html=True)
 
@@ -474,8 +467,9 @@ I was in a quick meeting, but I'm here right now on WhatsApp! How can I help you
                     requests.post(f"{API_BASE}/leads/{selected_lead['id']}/action", json={"action": "won"})
                     st.rerun()
                 if sl_phone and sl_phone != "—":
-                    wa_clean = re.sub(r"\D", "", sl_phone)
-                    st.link_button("OPEN IN WHATSAPP ↗", f"https://wa.me/{wa_clean}")
+                    wa_clean = re.sub(r"\D", "", str(sl_phone))
+                    if wa_clean:
+                        st.link_button("OPEN IN WHATSAPP ↗", f"https://wa.me/{wa_clean}")
 
             # Sync into Nexomate Permanent Database
             btn_col_a, btn_col_b = st.columns(2)
